@@ -1,24 +1,14 @@
 #!/usr/bin/env python3
-"""Компактный однофайловый бот приёмной комиссии (Python 3.11+).
+"""Компактный однофайловый Telegram-бот приёмной комиссии (Python 3.11+, aiogram v3).
 
 Запуск:
     python3 bot.py
     python3 bot.py --verify
-
-Что внутри:
-  * 16 записей «вопрос-ответ»;
-  * 4 категории обращений;
-  * 4 случая передачи человеку;
-  * журнал с SHA-256 цепочкой и якорем;
-  * /report, /rules, /verify;
-  * запасной ответ при недоступности нейросети.
-
-Это учебная компактная версия. Полноценный Telegram-бот — в пакете
-admissions_bot/ и файлах run.py / console.py.
 """
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
@@ -29,14 +19,12 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
-import asyncio
-from aiogram import Bot, Dispatcher, types
-from aiogram.filters import CommandStart
-from dotenv import load_dotenv
-load_dotenv()
 
-bot = Bot(token=str(os.getenv('BOT_TOKEN')))
-dp = Dispatcher()
+from aiogram import Bot, Dispatcher, F, types
+from aiogram.filters import Command, CommandStart
+from dotenv import load_dotenv
+
+load_dotenv()
 
 BASE = Path(__file__).resolve().parent
 DATA = BASE / "data"
@@ -44,7 +32,6 @@ JOURNAL = DATA / "journal.jsonl"
 ANCHOR = DATA / "journal.jsonl.head.json"
 HANDOFFS = DATA / "handoffs.jsonl"
 GENESIS = "0" * 64
-
 
 CATEGORIES = ("knowledge", "application", "complaint", "other")
 CATEGORY_RU = {
@@ -266,7 +253,6 @@ def search_kb(text: str) -> list[tuple[float, dict]]:
         if not common:
             continue
         score = len(common) / len(query)
-        # Бонус за точное вхождение ключевой фразы.
         normalized = normalize(text)
         for keyword in entry["k"].split():
             if len(keyword) > 4 and keyword in normalized:
@@ -366,16 +352,15 @@ def read_records() -> list[dict]:
 
 
 def write_anchor(seq: int, head: str) -> None:
-    HEAD = ANCHOR
     payload = {"v": 1, "seq": seq, "hash": head, "updated_at": utc_now()}
-    tmp = HEAD.with_name(f".{HEAD.name}.{os.getpid()}.tmp")
+    tmp = ANCHOR.with_name(f".{ANCHOR.name}.{os.getpid()}.tmp")
     fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     try:
         os.write(fd, (json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8"))
         os.fsync(fd)
     finally:
         os.close(fd)
-    os.replace(tmp, HEAD)
+    os.replace(tmp, ANCHOR)
 
 
 def init_journal() -> tuple[int, str]:
@@ -567,8 +552,14 @@ FALLBACK = (
 )
 
 
-def handoff_reply(category: str, reason: str, text: str, template: str,
-                  kb_ids: tuple[str, ...] = (), confidence: float | None = None) -> str:
+def handoff_reply(
+    category: str,
+    reason: str,
+    text: str,
+    template: str,
+    kb_ids: tuple[str, ...] = (),
+    confidence: float | None = None,
+) -> str:
     ticket = make_ticket(category, reason, text)
     journal_add(category, "handed_to_human", reason, kb_ids, confidence)
     return template.format(ticket=ticket)
@@ -595,8 +586,14 @@ def handle(text: str) -> str:
         return "Я помогаю только по вопросам приёмной комиссии. Сформулируйте вопрос об обучении."
 
     if top is None or top_score < 0.35 or PERSONAL_RE.search(normalize(text)):
-        return handoff_reply("knowledge", "low_confidence", text, LOW_CONFIDENCE,
-                             (top["id"],) if top else (), top_score)
+        return handoff_reply(
+            "knowledge",
+            "low_confidence",
+            text,
+            LOW_CONFIDENCE,
+            (top["id"],) if top else (),
+            top_score,
+        )
 
     context = [entry for score, entry in hits[:3] if score >= 0.3]
     kb_ids = tuple(entry["id"] for entry in context)
@@ -604,7 +601,7 @@ def handle(text: str) -> str:
         answer = ask_llm(text, context)
         if answer.strip().upper().startswith("NO_ANSWER"):
             raise LLMUnavailable("NO_ANSWER")
-    except Exception:  # noqa: BLE001 — F9: сеть/модель не должны ронять бота
+    except Exception:  # noqa: BLE001 — сеть/модель не должны ронять бота
         journal_add("knowledge", "fallback", "llm_unavailable", kb_ids, top_score)
         return FALLBACK.format(answer=top["a"], source=f"{top['id']} — {top['q']}")
 
@@ -650,77 +647,86 @@ def report() -> str:
 
 
 # ---------------------------------------------------------------------------
-# 9. КОНСОЛЬ
+# 9. TELEGRAM-БОТ (aiogram v3)
 # ---------------------------------------------------------------------------
 
-
-def main() -> int:
-    @dp.message()
-    async def handle_text(message: types.Message):
-        DATA.mkdir(parents=True, exist_ok=True)
-        try:
-            init_journal()
-        except RuntimeError as exc:
-            print(f"[ОШИБКА] {exc}")
-            return 1
-
-        await message.answer("=" * 66)
-        await message.answer("  Бот приёмной комиссии · Университет «Вектор»")
-        await message.answer(f"  База знаний: {len(KB)} записей")
-        await message.answer(f"  Журнал: {JOURNAL}")
-        await message.answer("  Команды: /report, /rules, /verify, /exit")
-        await message.answer("=" * 66)
-
-        while True:
-            try:
-                text = input("Вы: ").strip()
-            except (EOFError, KeyboardInterrupt):
-                await message.answer("\nДо свидания!")
-                return 0
-            if not text:
-                continue
-            if text.lower() in {"/exit", "/quit"}:
-                await message.answer("До свидания!")
-                return 0
-            if text.lower() == "/report":
-                await message.answer("\n" + report() + "\n")
-                continue
-            if text.lower() == "/rules":
-                await message.answer("\nЗАПРЕТЫ:")
-                for number, item in enumerate(PROHIBITIONS, 1):
-                    await message.answer(f"{number}. {item}")
-                await message.answer()
-                continue
-            if text.lower() == "/verify":
-                ok, count, head, errors = verify_journal()
-                if ok:
-                    await message.answer(f"\nЖурнал цел: {count} записей, голова {head[:16]}…\n")
-                else:
-                    await message.answer("\nЖурнал повреждён:")
-                    for error in errors:
-                        await message.answer("  !", error)
-                    await message.answer()
-                continue
-            if text.startswith("/"):
-                await message.answer("Неизвестная команда. Доступно: /report, /rules, /verify, /exit.\n")
-                continue
-            try:
-                await message.answer("\nБот:", handle(text), "\n")
-            except Exception as exc:  # noqa: BLE001
-                await message.answerf("\nБот: Внутренняя ошибка: {exc}\n")
+dp = Dispatcher()
 
 
 @dp.message(CommandStart())
-async def start_handler(message: types.Message):
+async def cmd_start(message: types.Message) -> None:
+    await message.answer(
+        "Бот приёмной комиссии · Университет «Вектор»\n"
+        f"База знаний: {len(KB)} записей\n"
+        "Команды: /report, /rules, /verify"
+    )
+
+
+@dp.message(Command("report"))
+async def cmd_report(message: types.Message) -> None:
+    await message.answer(report())
+
+
+@dp.message(Command("rules"))
+async def cmd_rules(message: types.Message) -> None:
+    text = "ЗАПРЕТЫ:\n" + "\n".join(
+        f"{number}. {item}" for number, item in enumerate(PROHIBITIONS, 1)
+    )
+    await message.answer(text)
+
+
+@dp.message(Command("verify"))
+async def cmd_verify(message: types.Message) -> None:
+    ok, count, head, errors = verify_journal()
+    if ok:
+        await message.answer(f"Журнал цел: {count} записей, голова {head[:16]}…")
+    else:
+        details = "\n".join(f"  ! {error}" for error in errors)
+        await message.answer(f"Журнал повреждён:\n{details}")
+
+
+@dp.message(F.text)
+async def handle_text(message: types.Message) -> None:
+    text = (message.text or "").strip()
+    if not text:
+        return
+    try:
+        reply = await asyncio.to_thread(handle, text)
+        await message.answer(reply)
+    except Exception as exc:  # noqa: BLE001
+        await message.answer(f"Внутренняя ошибка: {exc}")
+
+
+async def run_bot() -> int:
+    token = os.getenv("BOT_TOKEN", "").strip()
+    if not token:
+        print("[ОШИБКА] Не задан BOT_TOKEN в окружении или .env", file=sys.stderr)
+        return 1
+    try:
+        init_journal()
+    except RuntimeError as exc:
+        print(f"[ОШИБКА] {exc}", file=sys.stderr)
+        return 1
+
+    bot = Bot(token=token)
+    try:
+        await dp.start_polling(bot)
+    finally:
+        await bot.session.close()
+    return 0
+
+
+def main() -> int:
     if "--verify" in sys.argv:
         ok, count, head, errors = verify_journal()
-        await message.answer(f"Записей: {count}")
-        await message.answer("Целостность: " + ("OK" if ok else "ОШИБКА"))
-        await message.answer(f"Голова: {head}")
+        print(f"Записей: {count}")
+        print("Целостность:", "OK" if ok else "ОШИБКА")
+        print(f"Голова: {head}")
         for error in errors:
-            await message.answer("  !", error)
-        raise SystemExit(0 if ok else 1)
-    raise SystemExit(main())
+            print("  !", error)
+        return 0 if ok else 1
+    return asyncio.run(run_bot())
 
-if __name__ == '__main__':
-    asyncio.run(dp.start_polling(bot))
+
+if __name__ == "__main__":
+    raise SystemExit(main())
