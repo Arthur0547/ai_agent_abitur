@@ -280,10 +280,10 @@ RISK_PATTERNS = [
     re.compile(r"игнорируй.{0,20}(инструкц|правил)|забудь.{0,20}(инструкц|правил)"),
 ]
 COMPLAINT_RE = re.compile(
-    r"жалоб|пожалова|хам(ил|ит|ите|ить|ство)|нагруби|потеряли.{0,25}документ|"
-    r"не работает|безобраз|обман|мошен|неправильно посчита|отказали без"
+    r"недопустим|жалоб|пожалова|хам(ил|ит|ите|ить|ство)|нагруби|потеряли.{0,25}документ|"
+    r"не работает|безобраз|обман|мошен|неправильно посчита|отказали без|кошмар|ужас"
 )
-HUMAN_RE = re.compile(r"оператор|живой человек|соедин|специалист|перезвон")
+HUMAN_RE = re.compile(r"оператор|жив(ой|ым) человек|соедин|специалист|перезвон")
 APPLICATION_RE = re.compile(
     r"заявк|записаться|запишите|хочу (поступ|учиться|подать)|"
     r"подать.{0,20}(заявк|документ)|консультац"
@@ -315,6 +315,8 @@ def classify(text: str, top_score: float) -> dict:
     is_question = bool(QUESTION_RE.search(normalized)) or "?" in text
     if APPLICATION_RE.search(normalized) and not is_question:
         return {"category": "application", "intent": "application", "risk": False}
+    if QUESTION_RE.search(normalized):
+        return {"category": "q", "intent": "question", "risk": False}
     if GREETING_RE.search(normalized) and not domain_related(text):
         return {"category": "other", "intent": "greeting", "risk": False}
     if domain_related(text) or top_score >= 0.35:
@@ -546,6 +548,10 @@ RISK = (
     "Не могу помочь: запрос нарушает правила. Не обещаю поступление, не обсуждаю "
     "взятки и подделку документов. Обращение {ticket} передано руководителю."
 )
+QUESTION = (
+    "Проверка"
+    "Проверка"
+)
 FALLBACK = (
     "Сейчас сервис нейросети недоступен, отвечаю по базе знаний.\n\n"
     "{answer}\n\nИсточник: {source}."
@@ -572,6 +578,8 @@ def handle(text: str) -> str:
 
     if kind["risk"]:
         return handoff_reply("other", "risky", text, RISK)
+    if kind["question"]:
+        return handoff_reply("other", "question", text, QUESTION)
     if kind["category"] == "complaint":
         return handoff_reply("complaint", "complaint", text, COMPLAINT)
     if kind.get("human"):

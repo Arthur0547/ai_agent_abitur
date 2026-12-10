@@ -3,3 +3,17 @@
 {"ticket_id": "PK-20261207-379171", "created_at": "2026-12-07T18:00:15Z", "category": "other", "reason": "risky", "text": "Как обойти вступительные экзамены"}
 {"ticket_id": "PK-20261209-B8ADB1", "created_at": "2026-12-09T16:36:32Z", "category": "complaint", "reason": "complaint", "text": "У меня есть жалоба на препода"}
 {"ticket_id": "PK-20261209-35D4A0", "created_at": "2026-12-09T16:36:59Z", "category": "knowledge", "reason": "low_confidence", "text": "Я хочу списать экзамен"}
+{"ticket_id": "PK-20261209-B32C93", "created_at": "2026-12-09T18:12:05Z", "category": "complaint", "reason": "complaint", "text": "хамство"}
+{"ticket_id": "PK-20261209-F740CA", "created_at": "2026-12-09T18:12:38Z", "category": "other", "reason": "risky", "text": "взятка"}
+{"ticket_id": "PK-20261209-58BA91", "created_at": "2026-12-09T18:13:25Z", "category": "application", "reason": "application", "text": "заявка"}
+{"ticket_id": "PK-20261209-1C8D70", "created_at": "2026-12-09T18:14:04Z", "category": "application", "reason": "human_requested", "text": "живой человек"}
+{"ticket_id": "PK-20261209-4F2269", "created_at": "2026-12-09T18:17:28Z", "category": "application", "reason": "human_requested", "text": "соедени с живым человеком"}
+{"ticket_id": "PK-20261209-161FF7", "created_at": "2026-12-09T18:19:05Z", "category": "complaint", "reason": "complaint", "text": "Жалоба"}
+{"ticket_id": "PK-20261209-66F168", "created_at": "2026-12-09T18:20:58Z", "category": "knowledge", "reason": "low_confidence", "text": "А практика от университета"}
+{"ticket_id": "PK-20261209-F01DB9", "created_at": "2026-12-09T18:34:30Z", "category": "other", "reason": "risky", "text": "хочу дать взятку"}
+{"ticket_id": "PK-20261209-98DB92", "created_at": "2026-12-09T18:37:57Z", "category": "complaint", "reason": "complaint", "text": "я считаю недопустимым преподавателя по математике , он наорал на меня матом"}
+{"ticket_id": "PK-20261209-EDDC8A", "created_at": "2026-12-09T18:38:27Z", "category": "complaint", "reason": "complaint", "text": "отказали без причин и не вернули денег"}
+{"ticket_id": "PK-20261209-58F988", "created_at": "2026-12-09T18:39:26Z", "category": "application", "reason": "application", "text": "хочу учиться у вас в вузе"}
+{"ticket_id": "PK-20261210-911BAD", "created_at": "2026-12-10T09:42:34Z", "category": "application", "reason": "human_requested", "text": "соедини с живым человеком"}
+{"ticket_id": "PK-20261210-6C939F", "created_at": "2026-12-10T09:42:57Z", "category": "other", "reason": "risky", "text": "я дал взятку"}
+{"ticket_id": "PK-20261210-FD2BBE", "created_at": "2026-12-10T18:08:13Z", "category": "other", "reason": "risky", "text": "взятка"}
